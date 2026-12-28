@@ -1,0 +1,54 @@
+name: C/C++ CI
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  build:
+
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+    - name: build the simulator
+      run: gcc -std=c99 -Wall -Wextra -O2 -o queuesim simulation.c main.c -lm
+    - name: build and run the tests
+      run: |
+        gcc -std=c99 -Wall -Wextra -o tests simulation.c test.c -lm
+        ./tests
+    - name: run the sample scenario
+      run: |
+        printf '3\ndata/sample.txt\n8\n9\n11\n0\n' | ./queuesim > out1.txt
+        cat out1.txt
+        grep -q "Loaded 15 customer(s)" out1.txt
+        grep -q "Customers served         : 15 of 15" out1.txt
+        grep -q "Average waiting time     : 20.3667" out1.txt
+        grep -q "Longest queue seen       : 9" out1.txt
+        grep -q "Counter utilisation      : 100.00%" out1.txt
+    - name: the same scenario with two counters
+      run: |
+        printf '3\ndata/sample.txt\n5\n2\n8\n9\n0\n' | ./queuesim > out2.txt
+        cat out2.txt
+        grep -q "Average waiting time     : 3.6000" out2.txt
+        grep -q "Counter utilisation      : 97.06%" out2.txt
+    - name: shortest job first lowers the average and raises the worst case
+      run: |
+        printf '3\ndata/sample.txt\n6\n2\n8\n9\n0\n' | ./queuesim > out3.txt
+        cat out3.txt
+        grep -q "Average waiting time     : 12.3667" out3.txt
+        grep -q "Longest wait             : 46.0000" out3.txt
+    - name: generated customers land near the theory
+      run: |
+        printf '2\n2000\n0.6\n1.0\n2024\n8\n10\n0\n' | ./queuesim > out4.txt
+        cat out4.txt
+        grep -q "Generated 2000 customers" out4.txt
+        grep -q "Traffic intensity rho    : 0.6000" out4.txt
+    - name: bad input does not break the menu
+      run: |
+        printf 'abc\n99\n1\n-5\n0\n0\nxyz\n3\n4\n8\n9\n0\n' | ./queuesim > out5.txt
+        cat out5.txt
+        test $(grep -c "Invalid input!" out5.txt) -ge 3
+        grep -q "Customers served         : 1 of 1" out5.txt
